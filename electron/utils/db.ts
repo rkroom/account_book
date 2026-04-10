@@ -44,12 +44,6 @@ function initializeDb(filename: string, password: string) {
           CONSTRAINT "fk_books_account_book_books_account_category_specific_1" FOREIGN KEY("types_id") REFERENCES "books_account_category_specific"("id"),
           CONSTRAINT "fk_books_account_book_books_account_info_2" FOREIGN KEY("aim_account_id") REFERENCES "books_account_info"("id"))`);
       db.run(
-        `CREATE INDEX "books_account_book_account_info_id_030de390" ON "books_account_book" ("account_info_id" ASC)`
-      );
-      db.run(
-        `CREATE INDEX "books_account_book_aim_account_id_f5979f3c" ON "books_account_book" ("aim_account_id" ASC)`
-      );
-      db.run(
         `CREATE INDEX "books_account_book_types_id_5b535171" ON "books_account_book" ("types_id" ASC)`
       );
       db.run(
@@ -127,6 +121,18 @@ function initializeDb(filename: string, password: string) {
       CONSTRAINT "fk_schemes_project_handle_info" FOREIGN KEY ("project_id") REFERENCES "schemes_project_info" ("id"))`);
       db.run(
         `CREATE TRIGGER update_handle_datetime_Trigger AFTER UPDATE On schemes_handle_info BEGIN  UPDATE schemes_handle_info SET updated = (datetime('now','localtime')) WHERE id = NEW.id; END`
+      );
+      db.run(
+        `CREATE INDEX IF NOT EXISTS idx_book_account_time_id ON books_account_book(account_info_id, when_time, id)`,
+        []
+      );
+      db.run(
+        `CREATE INDEX IF NOT EXISTS idx_book_aim_time_id ON books_account_book(aim_account_id, when_time, id)`,
+        []
+      );
+      db.run(
+        `CREATE INDEX IF NOT EXISTS idx_book_when_time_id ON books_account_book(when_time, id)`,
+        []
       );
       // 默认值
       db.run(

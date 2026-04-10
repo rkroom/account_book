@@ -136,64 +136,111 @@ function deleteBill(id: Number) {
   db.run(`DELETE  From books_account_book where id = ?`, [id]);
 }
 
-function gettotalpages(categoryNull: any, categoryParam: any, accountParam: any, selectedStartTime: any, selectedEndTime: any, flowParam: any) {
-  return db.asyncGet(
-    `SELECT COUNT(*) as count from ( SELECT * FROM books_account_book WHERE types_id is ` +
-    categoryNull +
-    ` types_id like ? )  WHERE (account_info_id like ? or aim_account_id like ?) and when_time >= ? and when_time <= ? and flow like ? `,
-    [
-      categoryParam,
-      accountParam,
-      accountParam,
-      selectedStartTime,
-      selectedEndTime,
-      flowParam,
-    ])
-}
+async function gettotalpages(accountParam: any, categoryParam: any, selectedStartTime: any, selectedEndTime: any, flowParam: any) {
 
-async function gettabledata_s(categoryNull: any, accountParam: any, categoryParam: any, selectedStartTime: any, selectedEndTime: any, flowParam: any, pageSize: any, page: any) {
+  const baseFrom = `
+    from books_account_book as b 
+    left join books_account_info as i on b.account_info_id = i.id 
+    left join books_account_info as i2 on b.aim_account_id = i2.id 
+    left join books_account_category_specific as s on b.types_id = s.id
+  `;
+
+  const whereClauses = [];
+  const params = [];
+
   if (accountParam === "%") {
-    return await db.asyncAll(
-      `select i.name as account,b.account_info_id as account_id, case when b.flow = 'consume' then '支出' when b.flow = 'income' then '收入' 
-      when b.flow = 'transfer' then '转账' end as flow,i2.name as aim_account,b.aim_account_id,s.specific_category as category,b.comment,
-      strftime('%Y-%m-%d %H:%M',b.when_time) as date,b.detailed,b.flow as flowSign,b.id from books_account_book as b left join books_account_info as i
-       on b.account_info_id = i.id left join books_account_info as i2 on b.aim_account_id = i2.id left join books_account_category_specific as s on 
-       b.types_id = s.id where account_info_id like ? and (types_id is ` +
-      categoryNull +
-      ` types_id like ?) and when_time >= ? and when_time <= ? and flow like ? order by when_time desc limit ?
-        offset ?`,
-      [
-        accountParam,
-        categoryParam,
-        selectedStartTime,
-        selectedEndTime,
-        flowParam,
-        pageSize,
-        page,
-      ])
+    whereClauses.push('b.account_info_id like ?');
+    params.push(accountParam);
+  } else {
+    whereClauses.push('(b.account_info_id like ? or b.aim_account_id like ?)');
+    params.push(accountParam, accountParam);
   }
-  return await db.asyncAll(
-    `select i.name as account,b.account_info_id as account_id, case when b.flow = 'consume' then '支出' when b.flow = 'income' then '收入' 
-    when b.flow = 'transfer' then '转账' end as flow,i2.name as aim_account,b.aim_account_id,s.specific_category as category,b.comment,
-    strftime('%Y-%m-%d %H:%M',b.when_time) as date,b.detailed,b.flow as flowSign,b.id from books_account_book as b left join books_account_info as i
-     on b.account_info_id = i.id left join books_account_info as i2 on b.aim_account_id = i2.id left join books_account_category_specific as s on 
-     b.types_id = s.id where (account_info_id like ? or aim_account_id like ?) and (types_id is ` +
-    categoryNull +
-    ` types_id like ?) and when_time >= ? and when_time <= ? and flow like ? order by when_time desc limit ?
-      offset ?`,
-    [
-      accountParam,
-      accountParam,
-      categoryParam,
-      selectedStartTime,
-      selectedEndTime,
-      flowParam,
-      pageSize,
-      page,
-    ])
 
+  if (categoryParam === '%') {
+    whereClauses.push('(b.types_id is null or b.types_id like ?)');
+    params.push(categoryParam);
+  } else {
+    whereClauses.push('(b.types_id is not null and b.types_id like ?)');
+    params.push(categoryParam);
+  }
+
+  whereClauses.push('b.when_time >= ?');
+  params.push(selectedStartTime);
+
+  whereClauses.push('b.when_time <= ?');
+  params.push(selectedEndTime);
+
+  whereClauses.push('b.flow like ?');
+  params.push(flowParam);
+
+  const finalSql = `select count(*) as count ${baseFrom} where ${whereClauses.join(' and ')}`;
+
+  return await db.asyncGet(finalSql, params);
 }
 
+async function gettabledata_s(accountParam: any, categoryParam: any, selectedStartTime: any, selectedEndTime: any, flowParam: any, pageSize: any, page: any) {
+
+  const baseSelect = `
+    select 
+      i.name as account,
+      b.account_info_id as account_id, 
+      case 
+        when b.flow = 'consume' then '支出' 
+        when b.flow = 'income' then '收入' 
+        when b.flow = 'transfer' then '转账' 
+      end as flow,
+      i2.name as aim_account,
+      b.aim_account_id,
+      s.specific_category as category,
+      b.comment,
+      strftime('%Y-%m-%d %H:%M', b.when_time) as date, 
+      b.detailed,
+      b.flow as flowSign,
+      b.id 
+    from books_account_book as b 
+    inner join books_account_info as i on b.account_info_id = i.id 
+    left join books_account_info as i2 on b.aim_account_id = i2.id 
+    left join books_account_category_specific as s on b.types_id = s.id
+  `;
+
+  const whereClauses = [];
+  const params = [];
+
+  if (accountParam !== "%") {
+    whereClauses.push('(b.account_info_id = ? or b.aim_account_id = ?)');
+    params.push(accountParam, accountParam);
+  }
+
+  if (categoryParam !== '%') {
+    whereClauses.push('b.types_id = ?');
+    params.push(categoryParam);
+  }
+
+  whereClauses.push('b.when_time >= ?');
+  params.push(selectedStartTime);
+
+  whereClauses.push('b.when_time <= ?');
+  params.push(selectedEndTime);
+
+  if (flowParam !== '%') {
+    whereClauses.push('b.flow = ?');
+    params.push(flowParam);
+  }
+
+  const whereStatement = whereClauses.length > 0 ? `where ${whereClauses.join(' and ')}` : '';
+
+  const finalSql = `
+    ${baseSelect}
+    ${whereStatement}
+    order by b.when_time desc 
+    limit ?
+    offset ?
+  `;
+
+  params.push(pageSize, page);
+
+  return await db.asyncAll(finalSql, params);
+}
 function getCategoryName_s() {
   let categoryName: any = {};
   db.each(
@@ -620,6 +667,540 @@ async function getCategoryInfo(): Promise<CategoryInfo> {
       ON s.parent_category_id = f.id;`, [])
 }
 
+async function gettabledataWithBalance(
+  accountParam: any,
+  categoryParam: any,
+  selectedStartTime: any,
+  selectedEndTime: any,
+  flowParam: any,
+  pageSize: any, //继续优化可考虑游标分页（when_time,id)
+  page: any
+) {
+  // 这个函数设计给单账户视图使用（Account.vue）
+  // 如果 accountParam = "%" ，余额语义不成立
+  if (accountParam === "%") {
+    throw new Error("gettabledataWithBalance 仅支持单账户查询，accountParam 不能为 '%'");
+  }
+
+  const pageMainWhere: string[] = [
+    "b.account_info_id = ?",
+    "b.when_time >= ?",
+    "b.when_time <= ?",
+  ];
+  const pageMainParams: any[] = [
+    accountParam,
+    selectedStartTime,
+    selectedEndTime,
+  ];
+
+  const pageAimWhere: string[] = [
+    "b.aim_account_id = ?",
+    "b.account_info_id <> ?", // 避免自己转给自己时在 page_rows 里重复展示
+    "b.flow = 'transfer'",
+    "b.when_time >= ?",
+    "b.when_time <= ?",
+  ];
+  const pageAimParams: any[] = [
+    accountParam,
+    accountParam,
+    selectedStartTime,
+    selectedEndTime,
+  ];
+
+  if (categoryParam !== "%") {
+    pageMainWhere.push("b.types_id = ?");
+    pageMainParams.push(categoryParam);
+
+    pageAimWhere.push("b.types_id = ?");
+    pageAimParams.push(categoryParam);
+  }
+
+  let includeAimBranch = true;
+
+  if (flowParam !== "%") {
+    pageMainWhere.push("b.flow = ?");
+    pageMainParams.push(flowParam);
+
+    // aim_account_id 分支只可能命中 transfer
+    if (flowParam !== "transfer") {
+      includeAimBranch = false;
+    }
+  }
+
+  let pageSourceSql = `
+    SELECT
+      b.id,
+      b.types_id,
+      b.flow,
+      b.detailed,
+      b.account_info_id,
+      b.aim_account_id,
+      b.comment,
+      b.when_time
+    FROM books_account_book b
+    WHERE ${pageMainWhere.join(" AND ")}
+  `;
+
+  const pageParams: any[] = [...pageMainParams];
+
+  if (includeAimBranch) {
+    pageSourceSql += `
+      UNION ALL
+      SELECT
+        b.id,
+        b.types_id,
+        b.flow,
+        b.detailed,
+        b.account_info_id,
+        b.aim_account_id,
+        b.comment,
+        b.when_time
+      FROM books_account_book b
+      WHERE ${pageAimWhere.join(" AND ")}
+    `;
+    pageParams.push(...pageAimParams);
+  }
+
+  const finalSql = `
+    WITH current_account AS (
+      SELECT
+        bi.id AS account_id,
+        bi.type,
+        bi.amount
+      FROM books_account_info bi
+      WHERE bi.id = ?
+    ),
+
+    page_source AS (
+      ${pageSourceSql}
+    ),
+
+    page_rows AS (
+      SELECT
+        ps.id,
+        ps.types_id,
+        ps.flow,
+        ps.detailed,
+        ps.account_info_id,
+        ps.aim_account_id,
+        ps.comment,
+        ps.when_time
+      FROM page_source ps
+      ORDER BY ps.when_time DESC, ps.id DESC
+      LIMIT ?
+      OFFSET ?
+    ),
+
+    ledger_raw AS (
+      -- 当前账户作为主账户侧：收入 / 支出 / 转出
+      SELECT
+        b.id AS book_id,
+        b.when_time,
+        CASE
+          WHEN ca.type = 'asset' AND b.flow = 'income' THEN b.detailed
+          WHEN ca.type = 'asset' AND b.flow = 'consume' THEN -b.detailed
+          WHEN ca.type = 'asset' AND b.flow = 'transfer' THEN -b.detailed
+          WHEN ca.type = 'debt'  AND b.flow = 'income' THEN -b.detailed
+          WHEN ca.type = 'debt'  AND b.flow = 'consume' THEN b.detailed
+          WHEN ca.type = 'debt'  AND b.flow = 'transfer' THEN b.detailed
+          ELSE 0
+        END AS delta
+      FROM books_account_book b
+      INNER JOIN current_account ca
+        ON b.account_info_id = ca.account_id
+      WHERE b.when_time <= ?
+
+      UNION ALL
+
+      -- 当前账户作为转入侧：仅 transfer
+      -- 这里不能排除 account_info_id = aim_account_id 的情况，
+      -- 否则“自己转给自己”会错误地只记一边；保留后在 ledger 中会自然抵消为 0
+      SELECT
+        b.id AS book_id,
+        b.when_time,
+        CASE
+          WHEN ca.type = 'asset' THEN b.detailed
+          WHEN ca.type = 'debt'  THEN -b.detailed
+          ELSE 0
+        END AS delta
+      FROM books_account_book b
+      INNER JOIN current_account ca
+        ON b.aim_account_id = ca.account_id
+      WHERE b.flow = 'transfer'
+        AND b.when_time <= ?
+    ),
+
+    ledger AS (
+      SELECT
+        lr.book_id,
+        lr.when_time,
+        SUM(lr.delta) AS delta
+      FROM ledger_raw lr
+      GROUP BY lr.book_id, lr.when_time
+    ),
+
+    base_balance AS (
+      SELECT
+        ROUND(
+          CASE
+            WHEN ca.type = 'asset' THEN ca.amount
+            WHEN ca.type = 'debt'  THEN -ca.amount
+            ELSE 0
+          END,
+          2
+        ) AS base_balance
+      FROM current_account ca
+    ),
+
+    running_balance AS (
+      SELECT
+        l.book_id,
+        ROUND(
+          bb.base_balance +
+          SUM(l.delta) OVER (
+            ORDER BY l.when_time, l.book_id
+            ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+          ),
+          2
+        ) AS balance
+      FROM ledger l
+      CROSS JOIN base_balance bb
+    )
+
+    SELECT
+      i.name AS account,
+      pr.account_info_id AS account_id,
+      CASE
+        WHEN pr.flow = 'consume' THEN '支出'
+        WHEN pr.flow = 'income' THEN '收入'
+        WHEN pr.flow = 'transfer' THEN '转账'
+      END AS flow,
+      i2.name AS aim_account,
+      pr.aim_account_id,
+      s.specific_category AS category,
+      pr.comment,
+      strftime('%Y-%m-%d %H:%M', pr.when_time) AS date,
+      pr.detailed,
+      pr.flow AS flowSign,
+      pr.id,
+      rb.balance AS balance
+    FROM page_rows pr
+    INNER JOIN books_account_info i
+      ON pr.account_info_id = i.id
+    LEFT JOIN books_account_info i2
+      ON pr.aim_account_id = i2.id
+    LEFT JOIN books_account_category_specific s
+      ON pr.types_id = s.id
+    LEFT JOIN running_balance rb
+      ON rb.book_id = pr.id
+    ORDER BY pr.when_time DESC, pr.id DESC
+  `;
+
+  const params = [
+    accountParam,      // current_account
+    ...pageParams,     // page_source
+    pageSize,
+    page,
+    selectedEndTime,   // ledger_raw 主账户侧
+    selectedEndTime,   // ledger_raw 转入侧
+  ];
+
+  return await db.asyncAll(finalSql, params);
+}
+
+async function gettabledataWithDoubleBalance(
+  accountParam: any,
+  categoryParam: any,
+  selectedStartTime: any,
+  selectedEndTime: any,
+  flowParam: any,
+  pageSize: any,
+  page: any
+) {
+  let pageSourceSql = "";
+  const pageParams: any[] = [];
+
+  // 1. 先构造当前页数据来源（只负责“当前页显示哪些记录”）
+  if (accountParam === "%") {
+    // 全量账单视图：不需要账户 OR 条件
+    const whereClauses: string[] = [
+      "b.when_time >= ?",
+      "b.when_time <= ?",
+    ];
+    pageParams.push(selectedStartTime, selectedEndTime);
+
+    if (categoryParam !== "%") {
+      whereClauses.push("b.types_id = ?");
+      pageParams.push(categoryParam);
+    }
+
+    if (flowParam !== "%") {
+      whereClauses.push("b.flow = ?");
+      pageParams.push(flowParam);
+    }
+
+    pageSourceSql = `
+      SELECT
+        b.id,
+        b.types_id,
+        b.flow,
+        b.detailed,
+        b.account_info_id,
+        b.aim_account_id,
+        b.comment,
+        b.when_time
+      FROM books_account_book b
+      WHERE ${whereClauses.join(" AND ")}
+    `;
+  } else {
+    // 单账户视图：拆成两段，避免 OR
+    const mainWhere: string[] = [
+      "b.account_info_id = ?",
+      "b.when_time >= ?",
+      "b.when_time <= ?",
+    ];
+    const mainParams: any[] = [
+      accountParam,
+      selectedStartTime,
+      selectedEndTime,
+    ];
+
+    const aimWhere: string[] = [
+      "b.aim_account_id = ?",
+      "b.account_info_id <> ?", // 避免自己转给自己时当前页重复展示
+      "b.flow = 'transfer'",
+      "b.when_time >= ?",
+      "b.when_time <= ?",
+    ];
+    const aimParams: any[] = [
+      accountParam,
+      accountParam,
+      selectedStartTime,
+      selectedEndTime,
+    ];
+
+    if (categoryParam !== "%") {
+      mainWhere.push("b.types_id = ?");
+      mainParams.push(categoryParam);
+
+      aimWhere.push("b.types_id = ?");
+      aimParams.push(categoryParam);
+    }
+
+    let includeAimBranch = true;
+
+    if (flowParam !== "%") {
+      mainWhere.push("b.flow = ?");
+      mainParams.push(flowParam);
+
+      // 转入侧只可能命中 transfer
+      if (flowParam !== "transfer") {
+        includeAimBranch = false;
+      }
+    }
+
+    pageSourceSql = `
+      SELECT
+        b.id,
+        b.types_id,
+        b.flow,
+        b.detailed,
+        b.account_info_id,
+        b.aim_account_id,
+        b.comment,
+        b.when_time
+      FROM books_account_book b
+      WHERE ${mainWhere.join(" AND ")}
+    `;
+    pageParams.push(...mainParams);
+
+    if (includeAimBranch) {
+      pageSourceSql += `
+        UNION ALL
+        SELECT
+          b.id,
+          b.types_id,
+          b.flow,
+          b.detailed,
+          b.account_info_id,
+          b.aim_account_id,
+          b.comment,
+          b.when_time
+        FROM books_account_book b
+        WHERE ${aimWhere.join(" AND ")}
+      `;
+      pageParams.push(...aimParams);
+    }
+  }
+
+  const finalSql = `
+    WITH page_source AS (
+      ${pageSourceSql}
+    ),
+
+    page_rows AS (
+      SELECT
+        ps.id,
+        ps.types_id,
+        ps.flow,
+        ps.detailed,
+        ps.account_info_id,
+        ps.aim_account_id,
+        ps.comment,
+        ps.when_time
+      FROM page_source ps
+      ORDER BY ps.when_time DESC, ps.id DESC
+      LIMIT ?
+      OFFSET ?
+    ),
+
+    -- 只取当前页实际涉及到的账户，避免给无关账户算余额
+    accounts_needed AS (
+      SELECT DISTINCT account_info_id AS account_id
+      FROM page_rows
+      WHERE account_info_id IS NOT NULL
+
+      UNION
+
+      SELECT DISTINCT aim_account_id AS account_id
+      FROM page_rows
+      WHERE aim_account_id IS NOT NULL
+    ),
+
+    -- 账户基础信息：类型 + 初始金额（转换成统一正负方向）
+    account_base AS (
+      SELECT
+        bi.id AS account_id,
+        bi.type,
+        ROUND(
+          CASE
+            WHEN bi.type = 'asset' THEN bi.amount
+            WHEN bi.type = 'debt'  THEN -bi.amount
+            ELSE 0
+          END,
+          2
+        ) AS base_balance
+      FROM books_account_info bi
+      INNER JOIN accounts_needed an
+        ON an.account_id = bi.id
+    ),
+
+    -- 截止到 selectedEndTime 为止，所有这些账户相关的历史流水
+    ledger_raw AS (
+      -- 主账户侧：收入 / 支出 / 转出
+      SELECT
+        b.id AS book_id,
+        b.when_time,
+        ab.account_id,
+        CASE
+          WHEN ab.type = 'asset' AND b.flow = 'income' THEN b.detailed
+          WHEN ab.type = 'asset' AND b.flow = 'consume' THEN -b.detailed
+          WHEN ab.type = 'asset' AND b.flow = 'transfer' THEN -b.detailed
+          WHEN ab.type = 'debt'  AND b.flow = 'income' THEN -b.detailed
+          WHEN ab.type = 'debt'  AND b.flow = 'consume' THEN b.detailed
+          WHEN ab.type = 'debt'  AND b.flow = 'transfer' THEN b.detailed
+          ELSE 0
+        END AS delta
+      FROM books_account_book b
+      INNER JOIN account_base ab
+        ON ab.account_id = b.account_info_id
+      WHERE b.when_time <= ?
+
+      UNION ALL
+
+      -- 转入侧：仅 transfer
+      SELECT
+        b.id AS book_id,
+        b.when_time,
+        ab.account_id,
+        CASE
+          WHEN ab.type = 'asset' THEN b.detailed
+          WHEN ab.type = 'debt'  THEN -b.detailed
+          ELSE 0
+        END AS delta
+      FROM books_account_book b
+      INNER JOIN account_base ab
+        ON ab.account_id = b.aim_account_id
+      WHERE b.flow = 'transfer'
+        AND b.aim_account_id IS NOT NULL
+        AND b.when_time <= ?
+    ),
+
+    -- 同一条记录、同一账户的影响合并
+    -- 自己转给自己这种极端情况会在这里自然抵消
+    ledger AS (
+      SELECT
+        lr.book_id,
+        lr.when_time,
+        lr.account_id,
+        SUM(lr.delta) AS delta
+      FROM ledger_raw lr
+      GROUP BY lr.book_id, lr.when_time, lr.account_id
+    ),
+
+    running_balance AS (
+      SELECT
+        l.book_id,
+        l.account_id,
+        ROUND(
+          ab.base_balance +
+          SUM(l.delta) OVER (
+            PARTITION BY l.account_id
+            ORDER BY l.when_time, l.book_id
+            ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+          ),
+          2
+        ) AS balance
+      FROM ledger l
+      INNER JOIN account_base ab
+        ON ab.account_id = l.account_id
+    )
+
+    SELECT
+      i.name AS account,
+      pr.account_info_id AS account_id,
+      CASE
+        WHEN pr.flow = 'consume' THEN '支出'
+        WHEN pr.flow = 'income' THEN '收入'
+        WHEN pr.flow = 'transfer' THEN '转账'
+      END AS flow,
+      i2.name AS aim_account,
+      pr.aim_account_id,
+      s.specific_category AS category,
+      pr.comment,
+      strftime('%Y-%m-%d %H:%M', pr.when_time) AS date,
+      pr.detailed,
+      pr.flow AS flowSign,
+      pr.id,
+      rb1.balance AS account_balance,
+      rb2.balance AS aim_account_balance
+    FROM page_rows pr
+    INNER JOIN books_account_info i
+      ON pr.account_info_id = i.id
+    LEFT JOIN books_account_info i2
+      ON pr.aim_account_id = i2.id
+    LEFT JOIN books_account_category_specific s
+      ON pr.types_id = s.id
+    LEFT JOIN running_balance rb1
+      ON rb1.book_id = pr.id
+      AND rb1.account_id = pr.account_info_id
+    LEFT JOIN running_balance rb2
+      ON rb2.book_id = pr.id
+      AND rb2.account_id = pr.aim_account_id
+    ORDER BY pr.when_time DESC, pr.id DESC
+  `;
+
+  const params = [
+    ...pageParams,
+    pageSize,
+    page,
+    selectedEndTime,
+    selectedEndTime,
+  ];
+
+  return await db.asyncAll(finalSql, params);
+}
+
 export {
   getCategory,
   getselectoptions_s,
@@ -675,5 +1256,7 @@ export {
   getMostFrequentType,
   getMostFrequentAccount,
   getFirstLevel,
-  getCategoryInfo
+  getCategoryInfo,
+  gettabledataWithBalance,
+  gettabledataWithDoubleBalance
 }

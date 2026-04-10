@@ -1,6 +1,5 @@
 <template>
   <div>
-    <!--表格组件-->
     <el-table :data="tableData" :cell-style="cellStyle">
       <el-table-column prop="date" width="150">
         <template #header>
@@ -8,6 +7,7 @@
           <DateTimePicker v-model="selectedTime"></DateTimePicker>
         </template>
       </el-table-column>
+
       <el-table-column prop="category">
         <template #header>
           分类
@@ -15,8 +15,10 @@
             <template #reference>
               <el-button link icon="ArrowDownBold" @click="categoryVisible = !categoryVisible"></el-button>
             </template>
+
             <el-cascader ref="categoriesCascader" :options="categoriesOptions" :props="categoryDefaultParams"
-              v-model="categoryId" :show-all-levels="false" :teleported=false></el-cascader>
+              v-model="categoryId" :show-all-levels="false" :teleported="false"></el-cascader>
+
             <div class="el-table-filter__bottom">
               <button @click="cleanCategory">清空</button>
               <button @click="handleCategoryChange">确定</button>
@@ -24,6 +26,7 @@
           </el-popover>
         </template>
       </el-table-column>
+
       <el-table-column prop="flow">
         <template #header>
           收支
@@ -31,8 +34,10 @@
             <template #reference>
               <el-button link icon="ArrowDownBold" @click="flowVisible = !flowVisible"></el-button>
             </template>
+
             <el-cascader ref="flowCascader" :options="flowOptions" :props="defaultParams" v-model="selectFlow"
-              :show-all-levels="false" :teleported=false></el-cascader>
+              :show-all-levels="false" :teleported="false"></el-cascader>
+
             <div class="el-table-filter__bottom">
               <button @click="cleanFlow">清空</button>
               <button @click="handleFlowChange">确定</button>
@@ -40,7 +45,9 @@
           </el-popover>
         </template>
       </el-table-column>
+
       <el-table-column prop="detailed" label="金额"></el-table-column>
+
       <el-table-column prop="account" width="120">
         <template #header>
           账户
@@ -48,8 +55,10 @@
             <template #reference>
               <el-button link icon="ArrowDownBold" @click="accountVisible = !accountVisible"></el-button>
             </template>
+
             <el-cascader ref="accountCascader" :options="accountOptions" :props="defaultParams" v-model="selectAccount"
-              :show-all-levels="false" :teleported=false></el-cascader>
+              :show-all-levels="false" :teleported="false"></el-cascader>
+
             <div class="el-table-filter__bottom">
               <button @click="cleanAccount">清空</button>
               <button @click="handleAccountChange">确定</button>
@@ -57,19 +66,27 @@
           </el-popover>
         </template>
       </el-table-column>
-      <el-table-column prop="aim_account" width="120" label="目标账户">
-      </el-table-column>
+
+      <el-table-column v-if="showBalance" prop="balance" label="余额" width="120"></el-table-column>
+
+      <el-table-column prop="aim_account" width="120" label="目标账户"></el-table-column>
+
       <el-table-column prop="comment" label="备注" :show-overflow-tooltip="true" width="100"></el-table-column>
+
       <el-table-column label="操作">
         <template #default="scope">
-          <el-button link @click="handleDelete(scope.$index, scope.row)">删除</el-button>
+          <el-button link @click="handleDelete(scope.$index, scope.row)">
+            删除
+          </el-button>
         </template>
       </el-table-column>
     </el-table>
+
     <el-pagination background layout="prev, pager, next" :total="totalPage" :page-size="pageSize"
-      @current-change="handlePage" />
+      :current-page="currentPage" @current-change="handlePage" />
   </div>
 </template>
+
 <script>
 import DateTimePicker from "./DateTimePicker.vue";
 import {
@@ -78,61 +95,18 @@ import {
   deleteBill,
   gettotalpages,
   gettabledata_s,
+  gettabledataWithBalance,
   getAccountType_s,
   getCategoryName_s,
   getAccountIDName,
   getSelect_s,
-} from '../tools/dbTools'
+} from "../tools/dbTools";
 
 export default {
   name: "BookTable",
   components: { DateTimePicker },
-  data() {
-    return {
-      categoryDefaultParams: {
-        expandTrigger: "hover",
-        label: "name",
-        value: "id",
-        children: "children",
-        lazy: true,
-        lazyLoad(node, resolve) {
-          getCategory(node.data.id).then(r => {
-            resolve(r)
-          })
-        },
-      },
-      defaultParams: {
-        expandTrigger: "hover",
-        label: "name",
-        value: "id",
-      },
-      tableData: [],
-      totalPage: 0,
-      accountName: {},
-      accountType: {},
-      categoryName: {},
-      pageSize: 13,
-      selectedTime: this.time,
-      categoriesOptions: [],
-      categoryNull: "null or",
-      categoryId: this.category,
-      categoryParam: this.category,
-      flowOptions: [
-        { id: "income", name: "收入" },
-        { id: "consume", name: "支出" },
-        { id: "transfer", name: "转账" },
-      ],
-      selectFlow: this.flow,
-      flowParam: this.flow,
-      accountOptions: [],
-      selectAccount: this.account,
-      accountParam: this.account,
-      categoryVisible: false,
-      flowVisible: false,
-      accountVisible: false,
-    };
-  },
-  //父组件传递过来的账户ID
+  emits: ["bill-deleted"],
+
   props: {
     account: {
       type: [String, Number],
@@ -144,9 +118,7 @@ export default {
     },
     time: {
       type: Array,
-      default: () => {
-        return ["0000-00-00", "now"];
-      },
+      default: () => ["0000-00-00", "now"],
     },
     category: {
       type: [String, Number],
@@ -156,12 +128,208 @@ export default {
       type: String,
       default: "%",
     },
+    showBalance: {
+      type: Boolean,
+      default: false,
+    },
   },
+
+  data() {
+    return {
+      categoryDefaultParams: {
+        expandTrigger: "hover",
+        label: "name",
+        value: "id",
+        children: "children",
+        lazy: true,
+        lazyLoad(node, resolve) {
+          getCategory(node.data.id).then((r) => resolve(r));
+        },
+      },
+      defaultParams: {
+        expandTrigger: "hover",
+        label: "name",
+        value: "id",
+      },
+
+      tableData: [],
+      totalPage: 0,
+      currentPage: 1,
+      pageSize: 13,
+
+      accountName: {},
+      accountType: {},
+      categoryName: {},
+
+      selectedTime: this.time,
+
+      categoriesOptions: [],
+      categoryId: this.category === "%" ? [] : [this.category],
+      categoryParam: this.category === "%" ? "%" : [this.category],
+
+      flowOptions: [
+        { id: "income", name: "收入" },
+        { id: "consume", name: "支出" },
+        { id: "transfer", name: "转账" },
+      ],
+      selectFlow: this.flow === "%" ? [] : [this.flow],
+      flowParam: this.flow === "%" ? "%" : [this.flow],
+
+      accountOptions: [],
+      selectAccount: this.account === "%" ? [] : [this.account],
+      accountParam: this.account,
+
+      categoryVisible: false,
+      flowVisible: false,
+      accountVisible: false,
+
+      appendTableHandler: null,
+    };
+  },
+
   methods: {
-    // 接收从记账组件传递过来的数据
-    receive: function () {
-      let flowlist = { consume: "支出", income: "收入", transfer: "转账" };
-      this.$bus.on("appendTable", (row) => {
+    getFilterValues() {
+      return {
+        accountValue: this.accountParam,
+        categoryValue:
+          this.categoryParam === "%"
+            ? "%"
+            : this.categoryParam[this.categoryParam.length - 1],
+        flowValue: this.flowParam === "%" ? "%" : this.flowParam[0],
+        startTime: this.selectedTime[0],
+        endTime: this.selectedTime[1],
+      };
+    },
+
+    async fetchTotal() {
+      const { accountValue, categoryValue, flowValue, startTime, endTime } =
+        this.getFilterValues();
+
+      const r = await gettotalpages(
+        accountValue,
+        categoryValue,
+        startTime,
+        endTime,
+        flowValue
+      );
+
+      this.totalPage = r ? r.count : 0;
+    },
+
+    async fetchTableData(page = this.currentPage) {
+      const { accountValue, categoryValue, flowValue, startTime, endTime } =
+        this.getFilterValues();
+
+      const offset = (page - 1) * this.pageSize;
+      this.currentPage = page;
+
+      if (this.showBalance) {
+        this.tableData = await gettabledataWithBalance(
+          accountValue,
+          categoryValue,
+          startTime,
+          endTime,
+          flowValue,
+          this.pageSize,
+          offset
+        );
+      } else {
+        this.tableData = await gettabledata_s(
+          accountValue,
+          categoryValue,
+          startTime,
+          endTime,
+          flowValue,
+          this.pageSize,
+          offset
+        );
+      }
+    },
+
+    async refreshCurrentPage() {
+      await this.fetchTotal();
+
+      const maxPage = Math.max(1, Math.ceil(this.totalPage / this.pageSize));
+      if (this.currentPage > maxPage) {
+        this.currentPage = maxPage;
+      }
+
+      await this.fetchTableData(this.currentPage);
+    },
+
+    async reloadFirstPage() {
+      this.currentPage = 1;
+      await this.fetchTotal();
+      await this.fetchTableData(1);
+    },
+
+    syncAccountFromProp() {
+      this.accountParam = this.account;
+      this.selectAccount = this.account === "%" ? [] : [this.account];
+    },
+
+    syncCategoryFromProp() {
+      if (this.category === "%") {
+        this.categoryParam = "%";
+        this.categoryId = [];
+      } else {
+        this.categoryParam = [this.category];
+        this.categoryId = [this.category];
+      }
+    },
+
+    syncFlowFromProp() {
+      if (this.flow === "%") {
+        this.flowParam = "%";
+        this.selectFlow = [];
+      } else {
+        this.flowParam = [this.flow];
+        this.selectFlow = [this.flow];
+      }
+    },
+
+    getAccountName() {
+      return getAccountNames();
+    },
+
+    getAccountType() {
+      this.accountType = getAccountType_s();
+    },
+
+    getCategoryName() {
+      this.categoryName = getCategoryName_s();
+    },
+
+    async getAccountOptions() {
+      return await getAccountIDName();
+    },
+
+    async getSelect() {
+      return await getSelect_s();
+    },
+
+    async getdata() {
+      this.accountOptions = await this.getAccountOptions();
+      this.categoriesOptions = await this.getSelect();
+      this.accountName = await this.getAccountName();
+      await this.getCategoryName();
+      await this.getAccountType();
+      await this.reloadFirstPage();
+    },
+
+    receive() {
+      const flowlist = {
+        consume: "支出",
+        income: "收入",
+        transfer: "转账",
+      };
+
+      this.appendTableHandler = async (row) => {
+        if (this.showBalance) {
+          await this.refreshCurrentPage();
+          return;
+        }
+
         this.tableData.unshift({
           id: row.id,
           date: row.when_time.substring(0, 16),
@@ -175,171 +343,133 @@ export default {
           account_id: row.account_info_id,
           aim_account_id: row.aim_account_id,
         });
-      });
-    },
-    getAccountName: function () {
-      return getAccountNames()
-    },
-    handleDelete(index, row) {
-      // 删除记账记录
-      this.$confirm(
-        "此操作将删除金额为 " + row.detailed + " 的记录, 是否继续?",
-        "提示",
-        {
-          confirmButtonText: "确定",
-          cancelButtonText: "取消",
-          type: "warning",
+
+        if (this.tableData.length > this.pageSize) {
+          this.tableData.pop();
         }
-      )
-        .then(() => {
-          deleteBill(row.id);
-          this.tableData.splice(index, 1);
-          this.$notify({
-            type: "success",
-            message: "删除成功!",
-          });
-        })
-        .catch(() => {
+
+        await this.fetchTotal();
+      };
+
+      this.$bus.on("appendTable", this.appendTableHandler);
+    },
+
+    async handleDelete(index, row) {
+      try {
+        await this.$confirm(
+          "此操作将删除金额为 " + row.detailed + " 的记录, 是否继续?",
+          "提示",
+          {
+            confirmButtonText: "确定",
+            cancelButtonText: "取消",
+            type: "warning",
+          }
+        );
+
+        await deleteBill(row.id);
+        await this.refreshCurrentPage();
+        this.$emit("bill-deleted");
+
+        this.$notify({
+          type: "success",
+          message: "删除成功!",
+        });
+      } catch (error) {
+        if (error === "cancel" || error === "close") {
           this.$notify({
             type: "info",
             message: "已取消删除",
           });
-        });
-    },
-    // 更改页码
-    handlePage(value) {
-      this.gettabledata(this.pageSize, (value - 1) * this.pageSize);
-    },
-    // 获取总页数
-    gettotalpage() {
-      gettotalpages(
-        this.categoryNull,
-        this.categoryParam[this.categoryParam.length - 1],
-        this.accountParam,
-        this.selectedTime[0],
-        this.selectedTime[1],
-        this.flowParam[0],
-      ).then(r => { this.totalPage = r.count })
-    },
-    // 获取数据
-    async gettabledata(pageSize, page) {
-      this.tableData = await gettabledata_s(
-        this.categoryNull,
-        this.accountParam,
-        this.categoryParam[this.categoryParam.length - 1],
-        this.selectedTime[0],
-        this.selectedTime[1],
-        this.flowParam[0],
-        pageSize,
-        page,
-      );
-    },
-    //当分类弹窗确定点击时
-    handleCategoryChange: function () {
-      if (this.categoryId.length) {
-        this.categoryNull = "not null and";
-        this.categoryParam = this.categoryId;
-      } else {
-        this.categoryNull = "null or";
-        this.categoryParam = "%";
+        } else {
+          this.$notify({
+            type: "error",
+            message: "删除失败，请稍后重试",
+          });
+          console.error(error);
+        }
       }
-      this.gettotalpage();
-      this.gettabledata(this.pageSize, 0);
+    },
+
+    handlePage(value) {
+      this.fetchTableData(value);
+    },
+
+    async handleCategoryChange() {
+      this.categoryParam =
+        this.categoryId && this.categoryId.length ? this.categoryId : "%";
       this.categoryVisible = false;
+      await this.reloadFirstPage();
     },
-    //当分类弹窗清除点击时
-    cleanCategory: function () {
-      this.categoryNull = "null or";
-      this.$refs["categoriesCascader"].handleClear();
-      this.categoryId = this.category;
-      this.categoryParam = this.category;
-      this.gettotalpage();
-      this.gettabledata(this.pageSize, 0);
-      this.categoryVisible = false;
+
+    cleanCategory() {
+      this.categoryId = [];
+      this.handleCategoryChange();
     },
-    cleanFlow: function () {
-      this.selectFlow = "%";
-      this.flowParam = "%";
-      this.$refs.flowCascader.handleClear();
-      this.gettotalpage();
-      this.gettabledata(this.pageSize, 0);
+
+    async handleFlowChange() {
+      this.flowParam =
+        this.selectFlow && this.selectFlow.length ? this.selectFlow : "%";
       this.flowVisible = false;
+      await this.reloadFirstPage();
     },
-    handleFlowChange: function () {
-      this.flowParam = this.selectFlow;
-      this.gettotalpage();
-      this.gettabledata(this.pageSize, 0);
-      this.flowVisible = false;
+
+    cleanFlow() {
+      this.selectFlow = [];
+      this.handleFlowChange();
     },
-    cleanAccount: function () {
-      this.selectAccount = "%";
-      this.accountParam = "%";
-      this.$refs.accountCascader.handleClear();
-      this.gettotalpage();
-      this.gettabledata(this.pageSize, 0);
+
+    async handleAccountChange() {
+      this.accountParam =
+        this.selectAccount && this.selectAccount.length
+          ? this.selectAccount[0]
+          : "%";
       this.accountVisible = false;
+      await this.reloadFirstPage();
     },
-    handleAccountChange: function () {
-      this.accountParam = this.selectAccount[0];
-      this.gettotalpage();
-      this.gettabledata(this.pageSize, 0);
-      this.accountVisible = false;
-    },
-    // 获取账户类型
-    getAccountType() {
-      this.accountType = getAccountType_s();
-    },
-    // 获取分类名
-    getCategoryName() {
-      this.categoryName = getCategoryName_s();
-    },
-    //获取账户
-    getAccountOptions: async function () {
-      return await getAccountIDName();
-    },
-    // 初始化数据
-    async getdata() {
-      this.accountOptions = await this.getAccountOptions();
-      this.categoriesOptions = await this.getSelect();
-      this.accountName = await this.getAccountName();
-      await this.getCategoryName();
-      await this.getAccountType();
-      await this.gettabledata(this.pageSize, 0);
-      await this.gettotalpage();
-    },
-    getSelect: async function () {
-      return await getSelect_s()
+
+    cleanAccount() {
+      this.selectAccount = [];
+      this.handleAccountChange();
     },
   },
-  created: function () {
+
+  created() {
     this.getdata();
   },
-  mounted: function () {
+
+  mounted() {
     this.receive();
   },
+
+  beforeUnmount() {
+    if (this.appendTableHandler && this.$bus.off) {
+      this.$bus.off("appendTable", this.appendTableHandler);
+    }
+  },
+
   watch: {
-    // 当父组件传递过来的账户ID发生改变
-    account: function () {
-      this.accountParam = this.account;
-      this.gettabledata(this.pageSize, 0);
-      this.gettotalpage();
+    async account() {
+      this.syncAccountFromProp();
+      await this.reloadFirstPage();
     },
-    selectedTime: function () {
-      this.gettotalpage();
-      this.gettabledata(this.pageSize, 0);
+
+    async selectedTime() {
+      await this.reloadFirstPage();
     },
-    time: function () {
+
+    async time() {
       this.selectedTime = this.time;
-      this.gettotalpage();
-      this.gettabledata(this.pageSize, 0);
+      await this.reloadFirstPage();
     },
-    category: function () {
-      this.categoryNull = "not null and";
-      let tmp = [];
-      tmp.push(this.category);
-      this.categoryParam = tmp;
-      this.gettotalpage();
-      this.gettabledata(this.pageSize, 0);
+
+    async category() {
+      this.syncCategoryFromProp();
+      await this.reloadFirstPage();
+    },
+
+    async flow() {
+      this.syncFlowFromProp();
+      await this.reloadFirstPage();
     },
   },
 };
