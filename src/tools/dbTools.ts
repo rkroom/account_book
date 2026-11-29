@@ -485,101 +485,123 @@ function getTotalPage_g() {
 }
 
 function addYearSchedule(createDate: any, project: any, expectDate: any, round: any) {
-  db.run(
-    `INSERT INTO schemes_project_info(created,type,content,finaldate,status,round) values (?,?,?,?,?,?)`,
-    [
-      createDate,
-      "schedule",
-      project,
-      expectDate,
-      "continuing",
-      round,
-    ]
-  );
+  return addSchedule({
+    createDate,
+    content: project,
+    cycle: round,
+    expectDate,
+  });
 }
 
 function addDaySchedule(createDate: any, project: any, round: any) {
-  db.run(
-    `INSERT INTO schemes_project_info(created,type,content,status,round) values (?,?,?,?,?)`,
-    [
-      createDate,
-      "schedule",
-      project,
-      "continuing",
-      round,
-    ]
-  );
+  return addSchedule({
+    createDate,
+    content: project,
+    cycle: round,
+  });
 }
 
 function addMonthSchedule(createDate: any, project: any, round: any, days: any) {
-  db.run(
-    `INSERT INTO schemes_project_info(created,type,content,status,round,datesign) values (?,?,?,?,?,?)`,
-    [
-      createDate,
-      "schedule",
-      project,
-      "continuing",
-      round,
-      days,
-    ]
+  return addSchedule({
+    createDate,
+    content: project,
+    cycle: round,
+    selectedDay: days,
+  });
+}
+
+function addCustomSchedule(
+  createDate: any,
+  project: any,
+  expectDate: any,
+  round: any,
+  customDays: any
+) {
+  return addSchedule({
+    createDate,
+    content: project,
+    cycle: round,
+    expectDate,
+    customInterval: Number(customDays),
+    customUnit: "day",
+    customOffsetDays: 0,
+  });
+}
+
+
+async function getLastSchedule() {
+  await ensureScheduleRuleColumns();
+  return db.asyncGet(
+    `select *,strftime('%Y-%m-%d',created) as createdf
+     from schemes_project_info
+     WHERE type = 'schedule'
+     order by id desc limit 1`,
+    []
   );
 }
 
-function addCustomSchedule(createDate: any, project: any, expectDate: any, round: any, customDays: any) {
-  db.run(
-    `INSERT INTO schemes_project_info(created,type,content,finaldate,status,round,datesign) values (?,?,?,?,?,?,?)`,
-    [
-      createDate,
-      "schedule",
-      project,
-      expectDate,
-      "continuing",
-      round,
-      customDays,
-    ]
+async function getTotalPage_schedule() {
+  await ensureScheduleRuleColumns();
+  return db.asyncGet(
+    `SELECT COUNT(id) as count
+     from schemes_project_info
+     WHERE type = 'schedule'`,
+    []
   );
-}
-
-function getLastSchedule() {
-  return db.asyncGet(
-    `select *,strftime('%Y-%m-%d',created) as createdf from schemes_project_info order by id desc limit 1`,
-    [])
-}
-
-function getTotalPage_schedule() {
-  return db.asyncGet(
-    `SELECT COUNT(id) as count from schemes_project_info`,
-    [])
 }
 
 function updateSchedule_schedule(rowStatus: any, finshedDate: any, id: any) {
-  db.run(
+  return db.asyncRun(
     `UPDATE schemes_project_info SET status = ? ,finished = ? where id = ?`,
     [rowStatus, finshedDate, id]
   );
 }
 
 function handleInfo_schedule(id: any, finshedDate: any, handleComment: any) {
-  db.run(
+  return db.asyncRun(
     `INSERT INTO schemes_handle_info(project_id,handledate,comment) values (?,?,?)`,
     [id, finshedDate, handleComment]
   );
 }
 
-function getTableData_schedule(pageSize: any, page: any) {
+async function getTableData_schedule(pageSize: any, page: any) {
+  await ensureScheduleRuleColumns();
   return db.asyncAll(
-    `select sh.id as shid,sp.*,strftime('%Y-%m-%d',sp.created) as createdf,strftime('%Y-%m-%d',sp.finaldate) as finaldatef,
-strftime('%Y-%m-%d',sp.finished) as finishedf,sh.id as shid,sh.handledate,sh.comment from schemes_project_info as sp 
-LEFT join (select id,strftime('%Y-%m-%d',max(handledate)) as handledate,comment,project_id from schemes_handle_info GROUP by project_id ) as sh 
-on sp.id = sh.project_id WHERE sp.type='schedule' ORDER by status LIMIT ? offset ?`,
+    `select 
+        sh.id as shid,
+        sp.*,
+        strftime('%Y-%m-%d',sp.created) as createdf,
+        strftime('%Y-%m-%d',sp.finaldate) as finaldatef,
+        strftime('%Y-%m-%d',sp.finished) as finishedf,
+        sh.id as shid,
+        sh.handledate,
+        sh.comment
+      from schemes_project_info as sp
+      LEFT join (
+        select
+          id,
+          strftime('%Y-%m-%d',max(handledate)) as handledate,
+          comment,
+          project_id
+        from schemes_handle_info
+        GROUP by project_id
+      ) as sh
+      on sp.id = sh.project_id
+      WHERE sp.type='schedule'
+      ORDER by status
+      LIMIT ? offset ?`,
     [pageSize, page]
-  )
+  );
 }
 
 function getHandleInfo_schedule(id: any) {
   return db.asyncAll(
-    `select strftime('%Y-%m-%d',handledate) as handledate,comment from schemes_handle_info where project_id = ? order by handledate DESC`,
-    [id])
+    `select id, strftime('%Y-%m-%d',handledate) as handledate, comment
+     from schemes_handle_info
+     where project_id = ?
+     order by handledate DESC`,
+    [id]
+  );
 }
 
 function changeDbPassword(value: string) {
@@ -1201,6 +1223,309 @@ async function gettabledataWithDoubleBalance(
   return await db.asyncAll(finalSql, params);
 }
 
+type ScheduleCycle =
+  | "day"
+  | "week"
+  | "month"
+  | "year"
+  | "once"
+  | "custom"
+  | "quarterMonthDay"
+  | "quarterDay"
+  | "monthAfterDay";
+
+type CustomIntervalUnit = "day" | "week" | "month" | "quarter" | "year";
+
+interface AddSchedulePayload {
+  createDate: string;
+  content: string;
+  cycle: ScheduleCycle;
+  expectDate?: string | null;
+  selectedDay?: number | string | null;
+
+  quarterMonthOfQuarter?: number | null;
+  quarterDayOfMonth?: number | null;
+  quarterDayOfQuarter?: number | null;
+  monthAfterAnchorDay?: number | null;
+  monthAfterOffsetDays?: number | null;
+
+  customInterval?: number | null;
+  customUnit?: CustomIntervalUnit | null;
+  customOffsetDays?: number | null;
+}
+
+async function ensureScheduleRuleColumns() {
+  const columns: any[] = await db.asyncAll(`PRAGMA table_info('schemes_project_info')`, []);
+  const names = new Set(columns.map((item) => item.name));
+
+  if (!names.has("rule_type")) {
+    await db.asyncRun(`ALTER TABLE schemes_project_info ADD COLUMN rule_type TEXT`, []);
+  }
+
+  if (!names.has("rule_params")) {
+    await db.asyncRun(`ALTER TABLE schemes_project_info ADD COLUMN rule_params TEXT`, []);
+  }
+
+  await db.asyncRun(
+    `UPDATE schemes_project_info
+     SET rule_type = round
+     WHERE rule_type IS NULL AND round IS NOT NULL`,
+    []
+  );
+}
+
+async function addSchedule(payload: AddSchedulePayload) {
+  await ensureScheduleRuleColumns();
+
+  const scheduleMap: Record<string, any> = {
+    created: payload.createDate,
+    type: "schedule",
+    content: payload.content,
+    status: "continuing",
+    round: payload.cycle,
+    rule_type: payload.cycle,
+  };
+
+  switch (payload.cycle) {
+    case "once":
+    case "year":
+      if (!payload.expectDate) {
+        throw new Error("请选择预计日期");
+      }
+      scheduleMap.finaldate = payload.expectDate;
+      break;
+
+    case "day":
+      break;
+
+    case "week":
+    case "month":
+      if (payload.selectedDay == null || payload.selectedDay === "") {
+        throw new Error("请选择日期");
+      }
+      scheduleMap.datesign = String(payload.selectedDay);
+      break;
+
+    case "custom": {
+      if (!payload.expectDate) {
+        throw new Error("请选择起始日期");
+      }
+      if (!payload.customInterval || payload.customInterval <= 0) {
+        throw new Error("请填写有效的间隔值");
+      }
+      if (!payload.customUnit) {
+        throw new Error("请选择周期单位");
+      }
+
+      const offset = payload.customOffsetDays ?? 0;
+      if (offset < 0) {
+        throw new Error("延迟天数不能小于 0");
+      }
+
+      scheduleMap.finaldate = payload.expectDate;
+      scheduleMap.rule_params = JSON.stringify({
+        interval: payload.customInterval,
+        unit: payload.customUnit,
+        offsetDays: offset,
+      });
+      scheduleMap.datesign = null;
+      break;
+    }
+
+    case "quarterMonthDay":
+      if (
+        payload.quarterMonthOfQuarter == null ||
+        payload.quarterDayOfMonth == null
+      ) {
+        throw new Error("请填写季度内月份和日期");
+      }
+      scheduleMap.rule_params = JSON.stringify({
+        monthOfQuarter: payload.quarterMonthOfQuarter,
+        dayOfMonth: payload.quarterDayOfMonth,
+      });
+      break;
+
+    case "quarterDay":
+      if (
+        payload.quarterDayOfQuarter == null ||
+        payload.quarterDayOfQuarter <= 0
+      ) {
+        throw new Error("请填写季度第几天");
+      }
+      scheduleMap.rule_params = JSON.stringify({
+        dayOfQuarter: payload.quarterDayOfQuarter,
+      });
+      break;
+
+    case "monthAfterDay":
+      if (
+        payload.monthAfterAnchorDay == null ||
+        payload.monthAfterOffsetDays == null ||
+        payload.monthAfterOffsetDays <= 0
+      ) {
+        throw new Error("请填写有效的每月规则");
+      }
+      scheduleMap.rule_params = JSON.stringify({
+        anchorDay: payload.monthAfterAnchorDay,
+        offsetDays: payload.monthAfterOffsetDays,
+      });
+      break;
+
+    default:
+      throw new Error(`不支持的周期类型: ${payload.cycle}`);
+  }
+
+  const columns = Object.keys(scheduleMap).join(", ");
+  const placeholders = Object.keys(scheduleMap).map(() => "?").join(", ");
+  const values = Object.values(scheduleMap);
+
+  return db.asyncRun(
+    `INSERT INTO schemes_project_info (${columns}) VALUES (${placeholders})`,
+    values
+  );
+}
+
+interface UpdateSchedulePayload {
+  id: number | string;
+  content: string;
+  cycle: ScheduleCycle;
+  expectDate?: string | null;
+  selectedDay?: number | string | null;
+
+  quarterMonthOfQuarter?: number | null;
+  quarterDayOfMonth?: number | null;
+  quarterDayOfQuarter?: number | null;
+  monthAfterAnchorDay?: number | null;
+  monthAfterOffsetDays?: number | null;
+
+  customInterval?: number | null;
+  customUnit?: CustomIntervalUnit | null;
+  customOffsetDays?: number | null;
+}
+
+async function updateScheduleDetails(payload: UpdateSchedulePayload) {
+  await ensureScheduleRuleColumns();
+
+  const updates: Record<string, any> = {
+    content: payload.content,
+    round: payload.cycle,
+    rule_type: payload.cycle,
+    finaldate: null,
+    datesign: null,
+    rule_params: null,
+  };
+
+  switch (payload.cycle) {
+    case "week":
+    case "month":
+      if (payload.selectedDay == null || payload.selectedDay === "") {
+        throw new Error("请选择日期");
+      }
+      updates.datesign = String(payload.selectedDay);
+      break;
+
+    case "once":
+    case "year":
+      if (!payload.expectDate) {
+        throw new Error("请选择预计日期");
+      }
+      updates.finaldate = payload.expectDate;
+      break;
+
+    case "custom": {
+      if (!payload.expectDate) {
+        throw new Error("请选择起始日期");
+      }
+      if (!payload.customInterval || payload.customInterval <= 0) {
+        throw new Error("请填写有效的间隔值");
+      }
+      if (!payload.customUnit) {
+        throw new Error("请选择周期单位");
+      }
+
+      const offset = payload.customOffsetDays ?? 0;
+      if (offset < 0) {
+        throw new Error("延迟天数不能小于 0");
+      }
+
+      updates.finaldate = payload.expectDate;
+      updates.datesign = null;
+      updates.rule_params = JSON.stringify({
+        interval: payload.customInterval,
+        unit: payload.customUnit,
+        offsetDays: offset,
+      });
+      break;
+    }
+
+    case "day":
+      break;
+
+    case "quarterMonthDay":
+      if (
+        payload.quarterMonthOfQuarter == null ||
+        payload.quarterDayOfMonth == null
+      ) {
+        throw new Error("请填写季度内月份和日期");
+      }
+      updates.rule_params = JSON.stringify({
+        monthOfQuarter: payload.quarterMonthOfQuarter,
+        dayOfMonth: payload.quarterDayOfMonth,
+      });
+      break;
+
+    case "quarterDay":
+      if (
+        payload.quarterDayOfQuarter == null ||
+        payload.quarterDayOfQuarter <= 0
+      ) {
+        throw new Error("请填写季度第几天");
+      }
+      updates.rule_params = JSON.stringify({
+        dayOfQuarter: payload.quarterDayOfQuarter,
+      });
+      break;
+
+    case "monthAfterDay":
+      if (
+        payload.monthAfterAnchorDay == null ||
+        payload.monthAfterOffsetDays == null ||
+        payload.monthAfterOffsetDays < 0
+      ) {
+        throw new Error("请填写有效的每月规则");
+      }
+      updates.rule_params = JSON.stringify({
+        anchorDay: payload.monthAfterAnchorDay,
+        offsetDays: payload.monthAfterOffsetDays,
+      });
+      break;
+
+    default:
+      throw new Error(`不支持的周期类型: ${payload.cycle}`);
+  }
+
+  return db.asyncRun(
+    `UPDATE schemes_project_info
+     SET
+       content = ?,
+       round = ?,
+       finaldate = ?,
+       datesign = ?,
+       rule_type = ?,
+       rule_params = ?
+     WHERE id = ?`,
+    [
+      updates.content,
+      updates.round,
+      updates.finaldate,
+      updates.datesign,
+      updates.rule_type,
+      updates.rule_params,
+      payload.id,
+    ]
+  );
+}
+
 export {
   getCategory,
   getselectoptions_s,
@@ -1241,6 +1566,7 @@ export {
   getTableData_g,
   updateProject,
   getTotalPage_g,
+  addSchedule,
   addYearSchedule,
   addDaySchedule,
   addMonthSchedule,
@@ -1258,5 +1584,6 @@ export {
   getFirstLevel,
   getCategoryInfo,
   gettabledataWithBalance,
-  gettabledataWithDoubleBalance
+  gettabledataWithDoubleBalance,
+  updateScheduleDetails,
 }

@@ -106,8 +106,11 @@ function initializeDb(filename: string, password: string) {
       "status" varchar(30) NOT NULL,
       "round" varchar(30),
       "datesign" integer,
+      "rule_type" TEXT,
+      "rule_params" TEXT,
       "updated" datetime NOT NULL DEFAULT (datetime('now','localtime')),
-      "recordtime" datetime NOT NULL DEFAULT (datetime('now','localtime')))`);
+      "recordtime" datetime NOT NULL DEFAULT (datetime('now','localtime')))`
+      );
       db.run(
         `CREATE TRIGGER update_schemes_datetime_Trigger AFTER UPDATE On schemes_project_info BEGIN  UPDATE schemes_project_info SET updated = (datetime('now','localtime')) WHERE id = NEW.id; END;`
       );
