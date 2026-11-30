@@ -5,7 +5,7 @@
       <el-table-column type="expand">
         <template #default="scope">
           <BookTable :account="scope.row.id" :cellStyle="cellStyle" :showBalance="true"
-            @bill-deleted="handleBillDeleted"></BookTable>
+            @bill-deleted="handleBillChanged" @bill-updated="handleBillChanged"></BookTable>
         </template>
       </el-table-column>
 
@@ -206,7 +206,7 @@ export default {
       });
     },
 
-    async handleBillDeleted() {
+    async handleBillChanged() {
       await this.refreshCurrentPage();
     },
   },

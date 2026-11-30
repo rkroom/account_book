@@ -73,14 +73,22 @@
 
       <el-table-column prop="comment" label="备注" :show-overflow-tooltip="true" width="100"></el-table-column>
 
-      <el-table-column label="操作">
+      <el-table-column label="操作" width="130">
         <template #default="scope">
-          <el-button link @click="handleDelete(scope.$index, scope.row)">
-            删除
-          </el-button>
+          <!-- 阻止冒泡，避免点击按钮时触发外层表格的展开/收起 -->
+          <div class="row-actions" @click.stop>
+            <el-button v-if="editable" link @click.stop="handleEdit(scope.$index, scope.row)">
+              编辑
+            </el-button>
+            <el-button link @click.stop="handleDelete(scope.$index, scope.row)">
+              删除
+            </el-button>
+          </div>
         </template>
       </el-table-column>
     </el-table>
+
+    <EditBill v-model="editVisible" :bill-id="editBillId" @updated="handleBillUpdated" />
 
     <el-pagination background layout="prev, pager, next" :total="totalPage" :page-size="pageSize"
       :current-page="currentPage" @current-change="handlePage" />
@@ -89,6 +97,7 @@
 
 <script>
 import DateTimePicker from "./DateTimePicker.vue";
+import EditBill from "./EditBill.vue";
 import {
   getCategory,
   getAccountNames,
@@ -104,8 +113,8 @@ import {
 
 export default {
   name: "BookTable",
-  components: { DateTimePicker },
-  emits: ["bill-deleted"],
+  components: { DateTimePicker, EditBill },
+  emits: ["bill-deleted", "bill-updated"],
 
   props: {
     account: {
@@ -131,6 +140,10 @@ export default {
     showBalance: {
       type: Boolean,
       default: false,
+    },
+    editable: {
+      type: Boolean,
+      default: true,
     },
   },
 
@@ -184,6 +197,9 @@ export default {
       accountVisible: false,
 
       appendTableHandler: null,
+
+      editVisible: false,
+      editBillId: null,
     };
   },
 
@@ -354,6 +370,16 @@ export default {
       this.$bus.on("appendTable", this.appendTableHandler);
     },
 
+    handleEdit(index, row) {
+      this.editBillId = row.id;
+      this.editVisible = true;
+    },
+
+    async handleBillUpdated() {
+      await this.refreshCurrentPage();
+      this.$emit("bill-updated");
+    },
+
     async handleDelete(index, row) {
       try {
         await this.$confirm(
@@ -473,4 +499,20 @@ export default {
     },
   },
 };
+
 </script>
+
+<style scoped>
+.row-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 4px;
+}
+
+.row-actions :deep(.el-button) {
+  padding: 0;
+  margin-left: 0;
+  white-space: nowrap;
+}
+</style>

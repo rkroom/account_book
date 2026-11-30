@@ -120,6 +120,54 @@ function addTransfer(detailed: any, account: any, aimAccount: any, comment: any,
   );
 }
 
+function getBillById(id: Number | string) {
+  return db.asyncGet(
+    `SELECT b.id,
+            b.types_id,
+            b.flow,
+            b.detailed,
+            b.account_info_id,
+            b.aim_account_id,
+            b.comment,
+            b.when_time,
+            s.parent_category_id
+     FROM books_account_book AS b
+     LEFT JOIN books_account_category_specific AS s ON b.types_id = s.id
+     WHERE b.id = ?`,
+    [id])
+}
+
+function updateBill(id: Number | string, category: any, flow: any, detailed: any, account: any, comment: any, time: any) {
+  return db.asyncRun(
+    `UPDATE books_account_book
+     SET types_id = ?, flow = ?, detailed = ?, account_info_id = ?, aim_account_id = NULL, comment = ?, when_time = ?
+     WHERE id = ?`,
+    [
+      category,
+      flow,
+      detailed,
+      account,
+      comment,
+      time,
+      id,
+    ])
+}
+
+function updateTransfer(id: Number | string, detailed: any, account: any, aimAccount: any, comment: any, when: any) {
+  return db.asyncRun(
+    `UPDATE books_account_book
+     SET types_id = NULL, flow = 'transfer', detailed = ?, account_info_id = ?, aim_account_id = ?, comment = ?, when_time = ?
+     WHERE id = ?`,
+    [
+      detailed,
+      account,
+      aimAccount,
+      comment,
+      when,
+      id,
+    ])
+}
+
 function getAccountNames() {
   let accountNames: any = {};
   db.each(`select * from books_account_info`, [], (err: Error, row: any) => {
@@ -1533,6 +1581,9 @@ export {
   getselects,
   addBill,
   addTransfer,
+  getBillById,
+  updateBill,
+  updateTransfer,
   getAccountNames,
   deleteBill,
   gettotalpages,
