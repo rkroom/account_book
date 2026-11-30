@@ -289,6 +289,51 @@ async function gettabledata_s(accountParam: any, categoryParam: any, selectedSta
 
   return await db.asyncAll(finalSql, params);
 }
+// 导出专用：按筛选条件取出全部数据（不分页）
+async function gettabledataForExport(
+  accountParam: any,
+  categoryParam: any,
+  selectedStartTime: any,
+  selectedEndTime: any,
+  flowParam: any,
+  withBalance = false
+) {
+  const countResult = await gettotalpages(
+    accountParam,
+    categoryParam,
+    selectedStartTime,
+    selectedEndTime,
+    flowParam
+  );
+  const total = countResult ? countResult.count : 0;
+
+  if (!total) {
+    return [];
+  }
+
+  if (withBalance) {
+    return await gettabledataWithBalance(
+      accountParam,
+      categoryParam,
+      selectedStartTime,
+      selectedEndTime,
+      flowParam,
+      total,
+      0
+    );
+  }
+
+  return await gettabledata_s(
+    accountParam,
+    categoryParam,
+    selectedStartTime,
+    selectedEndTime,
+    flowParam,
+    total,
+    0
+  );
+}
+
 function getCategoryName_s() {
   let categoryName: any = {};
   db.each(
@@ -1588,6 +1633,7 @@ export {
   deleteBill,
   gettotalpages,
   gettabledata_s,
+  gettabledataForExport,
   getCategoryName_s,
   getAccountIDName,
   getSelect_s,

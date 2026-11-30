@@ -90,26 +90,43 @@
 
     <EditBill v-model="editVisible" :bill-id="editBillId" @updated="handleBillUpdated" />
 
-    <el-pagination background layout="prev, pager, next" :total="totalPage" :page-size="pageSize"
-      :current-page="currentPage" @current-change="handlePage" />
+    <div class="table-footer">
+      <el-pagination background layout="prev, pager, next" :total="totalPage" :page-size="pageSize"
+        :current-page="currentPage" @current-change="handlePage" />
+
+      <el-button type="primary" icon="Download" :loading="exporting" @click="handleExport">
+        导出 Excel
+      </el-button>
+    </div>
   </div>
 </template>
 
 <script>
 import DateTimePicker from "./DateTimePicker.vue";
 import EditBill from "./EditBill.vue";
+import ExcelJS from "exceljs";
 import {
   getCategory,
   getAccountNames,
   deleteBill,
   gettotalpages,
   gettabledata_s,
+  gettabledataForExport,
   gettabledataWithBalance,
   getAccountType_s,
   getCategoryName_s,
   getAccountIDName,
   getSelect_s,
 } from "../tools/dbTools";
+
+// 导出时尽量让金额以数字形式写入，便于在 Excel 中计算
+function toNumberOrRaw(value) {
+  if (value === null || value === undefined || value === "") {
+    return value;
+  }
+  const num = Number(value);
+  return Number.isNaN(num) ? value : num;
+}
 
 export default {
   name: "BookTable",
@@ -200,6 +217,8 @@ export default {
 
       editVisible: false,
       editBillId: null,
+
+      exporting: false,
     };
   },
 
@@ -420,6 +439,125 @@ export default {
       this.fetchTableData(value);
     },
 
+    async handleExport() {
+      if (this.exporting) {
+        return;
+      }
+
+      const { accountValue, categoryValue, flowValue, startTime, endTime } =
+        this.getFilterValues();
+
+      this.exporting = true;
+      try {
+        const withBalance = this.showBalance && accountValue !== "%";
+        const rows = await gettabledataForExport(
+          accountValue,
+          categoryValue,
+          startTime,
+          endTime,
+          flowValue,
+          withBalance
+        );
+
+        if (!rows || !rows.length) {
+          this.$notify({
+            type: "warning",
+            message: "当前筛选条件下没有可导出的数据",
+          });
+          return;
+        }
+
+        const workbook = new ExcelJS.Workbook();
+        const worksheet = workbook.addWorksheet("账单");
+
+        const columns = [
+          { header: "日期", key: "date", width: 18 },
+          { header: "分类", key: "category", width: 16 },
+          { header: "收支", key: "flow", width: 10 },
+          { header: "金额", key: "detailed", width: 12 },
+          { header: "账户", key: "account", width: 16 },
+        ];
+        if (withBalance) {
+          columns.push({ header: "余额", key: "balance", width: 12 });
+        }
+        columns.push(
+          { header: "目标账户", key: "aim_account", width: 16 },
+          { header: "备注", key: "comment", width: 24 }
+        );
+
+        worksheet.columns = columns;
+        worksheet.getRow(1).font = { bold: true };
+        worksheet.getRow(1).alignment = { vertical: "middle" };
+
+        rows.forEach((row) => {
+          worksheet.addRow({
+            date: row.date,
+            category: row.category,
+            flow: row.flow,
+            detailed: toNumberOrRaw(row.detailed),
+            account: row.account,
+            balance: withBalance ? toNumberOrRaw(row.balance) : undefined,
+            aim_account: row.aim_account,
+            comment: row.comment,
+          });
+        });
+
+        // 金额 / 余额保留两位小数
+        ["detailed", "balance"].forEach((key) => {
+          const col = columns.findIndex((item) => item.key === key) + 1;
+          if (col > 0) {
+            worksheet.getColumn(col).numFmt = "0.00";
+          }
+        });
+
+        worksheet.views = [{ state: "frozen", ySplit: 1 }];
+
+        const buffer = await workbook.xlsx.writeBuffer();
+        const nodeBuffer = Buffer.from(buffer);
+
+        const filenameParts = ["账单"];
+        if (accountValue !== "%" && this.accountName[accountValue]) {
+          filenameParts.push(this.accountName[accountValue]);
+        }
+        if (startTime && endTime) {
+          filenameParts.push(
+            `${String(startTime).slice(0, 10)}_${String(endTime).slice(0, 10)}`
+          );
+        }
+        filenameParts.push(new Date().toISOString().slice(0, 10));
+
+        // 去掉 Windows 文件名中的非法字符
+        const filename = filenameParts
+          .join("_")
+          .replace(/[\\/:*?"<>|]/g, "-");
+
+        await window.electronAPI.saveFile(nodeBuffer, `${filename}.xlsx`);
+
+        this.$notify({
+          type: "success",
+          message: `导出成功，共 ${rows.length} 条记录`,
+        });
+      } catch (error) {
+        const message =
+          error && error.message ? String(error.message) : String(error || "");
+        // 用户在保存对话框中取消，不提示错误
+        if (
+          message.includes("用户取消保存") ||
+          message === "cancel" ||
+          message === "close"
+        ) {
+          return;
+        }
+        console.error(error);
+        this.$notify({
+          type: "error",
+          message: "导出失败，请稍后重试",
+        });
+      } finally {
+        this.exporting = false;
+      }
+    },
+
     async handleCategoryChange() {
       this.categoryParam =
         this.categoryId && this.categoryId.length ? this.categoryId : "%";
@@ -503,6 +641,17 @@ export default {
 </script>
 
 <style scoped>
+.table-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  margin-top: 12px;
+}
+
+.table-footer .el-button {
+  margin-left: auto;
+}
+
 .row-actions {
   display: flex;
   align-items: center;
