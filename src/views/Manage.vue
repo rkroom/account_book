@@ -2,22 +2,32 @@
   <div>
     <el-row type="flex">
       <el-col :span="7">
-        总资产：{{ totalAssets }}
-        <br />
-        总负债：{{ totalDebts }}
-        <br />
-        净资产：{{ netAssets }}
-        <br />
-        本月支出：{{ currentlyMonthConsume }}
-        <br />
-        本月收入：{{ currentlyMonthIncome }}
-        <br />
-        本月总计：{{ currentlyMonthSummed }}
-        <br />
-        上月支出：{{ previousMonthConsume }}
-        <br />
-        上月收入：{{ previousMonthIncome }}
-        <br />
+        <!-- 金额统一右对齐，使小数点（小数部分）在竖直方向对齐 -->
+        <div class="stats">
+          <span class="stats-label">总资产：</span>
+          <span class="stats-value">{{ formatMoney(totalAssets) }}</span>
+
+          <span class="stats-label">总负债：</span>
+          <span class="stats-value">{{ formatMoney(totalDebts) }}</span>
+
+          <span class="stats-label">净资产：</span>
+          <span class="stats-value">{{ formatMoney(netAssets) }}</span>
+
+          <span class="stats-label">本月支出：</span>
+          <span class="stats-value">{{ formatMoney(currentlyMonthConsume) }}</span>
+
+          <span class="stats-label">本月收入：</span>
+          <span class="stats-value">{{ formatMoney(currentlyMonthIncome) }}</span>
+
+          <span class="stats-label">本月总计：</span>
+          <span class="stats-value">{{ formatMoney(currentlyMonthSummed) }}</span>
+
+          <span class="stats-label">上月支出：</span>
+          <span class="stats-value">{{ formatMoney(previousMonthConsume) }}</span>
+
+          <span class="stats-label">上月收入：</span>
+          <span class="stats-value">{{ formatMoney(previousMonthIncome) }}</span>
+        </div>
       </el-col>
       <el-col :span="16">
         <div id="myChart" :style="{ width: '500px', height: '210px' }" ref="pieCharts"></div>
@@ -71,7 +81,7 @@
 <script>
 import { getFirstLevelConsumeAnalysis_m, totalBalance, addFirstCategory, addSpecificCategory, getselectoptions_m, timeStatistics, getFirstLevelIdAndName_m } from '../tools/dbTools'
 import * as echarts from "echarts";
-import { currentlyMonthDays, previousMonthDays } from "../tools/tools";
+import { currentlyMonthDays, previousMonthDays, formatMoney } from "../tools/tools";
 import DateTimePicker from "../components/DateTimePicker.vue";
 
 
@@ -148,6 +158,9 @@ export default {
     };
   },
   methods: {
+    // 金额统一显示两位小数（位数不足补 0）
+    formatMoney,
+
     // 返回一级分类名字和ID组成的对象
     getFirstLevelIdAndName: async function () {
       return await getFirstLevelIdAndName_m()
@@ -279,3 +292,23 @@ export default {
   },
 };
 </script>
+
+<style scoped>
+/* 金额统计：标签与数值成对排列，数值右对齐，使小数部分在竖直方向对齐 */
+.stats {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: 4px;
+  row-gap: 2px;
+  align-items: baseline;
+}
+
+.stats-label {
+  white-space: nowrap;
+}
+
+.stats-value {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+</style>

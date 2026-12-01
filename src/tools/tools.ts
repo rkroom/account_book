@@ -63,11 +63,26 @@ function isValidKey(key: string | number | symbol, object: object): key is keyof
   return key in object
 }
 
-
+// 金额/余额统一显示为两位小数，位数不足时补 0。
+// null/undefined 视为 0 显示为 0.00；空字符串表示没有值，保持为空；非数字文本原样返回。
+function formatMoney(value: any): string {
+  if (value === null || value === undefined) {
+    return "0.00";
+  }
+  if (value === "") {
+    return "";
+  }
+  const num = Number(value);
+  if (Number.isNaN(num)) {
+    return String(value);
+  }
+  return num.toFixed(2);
+}
 
 export {
   dateFmt,
   currentlyMonthDays,
   previousMonthDays,
-  isValidKey
+  isValidKey,
+  formatMoney
 };

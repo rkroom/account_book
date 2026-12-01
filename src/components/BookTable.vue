@@ -46,7 +46,9 @@
         </template>
       </el-table-column>
 
-      <el-table-column prop="detailed" label="金额"></el-table-column>
+      <el-table-column label="金额" align="right" class-name="money-cell">
+        <template #default="scope">{{ formatMoney(scope.row.detailed) }}</template>
+      </el-table-column>
 
       <el-table-column prop="account" width="120">
         <template #header>
@@ -67,7 +69,9 @@
         </template>
       </el-table-column>
 
-      <el-table-column v-if="showBalance" prop="balance" label="余额" width="120"></el-table-column>
+      <el-table-column v-if="showBalance" label="余额" width="120" align="right" class-name="money-cell">
+        <template #default="scope">{{ formatMoney(scope.row.balance) }}</template>
+      </el-table-column>
 
       <el-table-column prop="aim_account" width="120" label="目标账户"></el-table-column>
 
@@ -94,9 +98,12 @@
       <el-pagination background layout="prev, pager, next" :total="totalPage" :page-size="pageSize"
         :current-page="currentPage" @current-change="handlePage" />
 
-      <el-button type="primary" icon="Download" :loading="exporting" @click="handleExport">
-        导出 Excel
-      </el-button>
+      <!-- 与表格最后一列（「操作」，宽 130px）同宽并居中，让导出按钮落在该列正下方 -->
+      <div class="footer-action-column">
+        <el-button icon="Download" :loading="exporting" @click="handleExport">
+          导出
+        </el-button>
+      </div>
     </div>
   </div>
 </template>
@@ -106,7 +113,6 @@ import DateTimePicker from "./DateTimePicker.vue";
 import EditBill from "./EditBill.vue";
 import ExcelJS from "exceljs";
 import {
-  getCategory,
   getAccountNames,
   deleteBill,
   gettotalpages,
@@ -118,6 +124,8 @@ import {
   getAccountIDName,
   getSelect_s,
 } from "../tools/dbTools";
+import { createCategoryCascaderProps } from "../tools/cascader";
+import { dateFmt, formatMoney } from "../tools/tools";
 
 // 导出时尽量让金额以数字形式写入，便于在 Excel 中计算
 function toNumberOrRaw(value) {
@@ -166,16 +174,7 @@ export default {
 
   data() {
     return {
-      categoryDefaultParams: {
-        expandTrigger: "hover",
-        label: "name",
-        value: "id",
-        children: "children",
-        lazy: true,
-        lazyLoad(node, resolve) {
-          getCategory(node.data.id).then((r) => resolve(r));
-        },
-      },
+      categoryDefaultParams: createCategoryCascaderProps(),
       defaultParams: {
         expandTrigger: "hover",
         label: "name",
@@ -223,6 +222,9 @@ export default {
   },
 
   methods: {
+    // 金额统一显示两位小数（位数不足补 0），用于表格列渲染
+    formatMoney,
+
     getFilterValues() {
       return {
         accountValue: this.accountParam,
@@ -402,7 +404,7 @@ export default {
     async handleDelete(index, row) {
       try {
         await this.$confirm(
-          "此操作将删除金额为 " + row.detailed + " 的记录, 是否继续?",
+          "此操作将删除金额为 " + formatMoney(row.detailed) + " 的记录, 是否继续?",
           "提示",
           {
             confirmButtonText: "确定",
@@ -450,6 +452,14 @@ export default {
       this.exporting = true;
       try {
         const withBalance = this.showBalance && accountValue !== "%";
+        // 余额是「单个账户在某时点的余额」，多账户视图下语义不成立，这里不导出并明确告知
+        if (this.showBalance && !withBalance) {
+          this.$notify({
+            type: "info",
+            message: "多账户视图下不导出余额列",
+          });
+        }
+
         const rows = await gettabledataForExport(
           accountValue,
           categoryValue,
@@ -524,7 +534,7 @@ export default {
             `${String(startTime).slice(0, 10)}_${String(endTime).slice(0, 10)}`
           );
         }
-        filenameParts.push(new Date().toISOString().slice(0, 10));
+        filenameParts.push(dateFmt("yyyy-MM-dd", new Date()));
 
         // 去掉 Windows 文件名中的非法字符
         const filename = filenameParts
@@ -644,12 +654,25 @@ export default {
 .table-footer {
   display: flex;
   align-items: center;
-  justify-content: flex-start;
+  justify-content: space-between;
   margin-top: 12px;
 }
 
-.table-footer .el-button {
-  margin-left: auto;
+/* 与表格最后一列「操作」保持一致，按钮贴该列左边缘 */
+.footer-action-column {
+  width: 118px;
+  flex: none;
+  display: flex;
+  justify-content: flex-start;
+}
+
+.footer-action-column .el-button {
+  margin: 0;
+}
+
+/* 金额/余额单元格：等宽数字，保证小数点在小数部分严格对齐 */
+:deep(.money-cell) {
+  font-variant-numeric: tabular-nums;
 }
 
 .row-actions {

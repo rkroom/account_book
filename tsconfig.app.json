@@ -22,8 +22,6 @@
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true,
     "allowJs": true,
-    "ignoreDeprecations": "6.0",
-    "baseUrl": "./",
   },
   "include": [
     "src/**/*.ts",

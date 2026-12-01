@@ -23,6 +23,11 @@ release
 *.sln
 *.sw?
 
+# TypeScript 增量编译信息
+*.tsbuildinfo
+
+# 依赖锁定文件只保留 yarn.lock（packageManager 为 yarn@4）
+package-lock.json
 
 .yarn/cache
 .yarn/unplugged

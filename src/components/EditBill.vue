@@ -58,6 +58,7 @@ import {
   updateBill,
   updateTransfer,
 } from "../tools/dbTools";
+import { createCategoryCascaderProps } from "../tools/cascader";
 
 export default {
   name: "EditBill",
@@ -90,17 +91,6 @@ export default {
       options: [],
       selectoptions: [],
 
-      defaultParams: {
-        expandTrigger: "hover",
-        label: "name",
-        value: "id",
-        children: "children",
-        lazy: true,
-        lazyLoad(node, resolve) {
-          getCategory(node.data.id).then((r) => resolve(r));
-        },
-      },
-
       rules: {
         category: [{ required: true, message: "请选择类别", trigger: "blur" }],
         account: [{ required: true, message: "请选择账户", trigger: "blur" }],
@@ -122,6 +112,11 @@ export default {
       set(val) {
         this.$emit("update:modelValue", val);
       },
+    },
+
+    // 分类根节点按账单的收支方向加载（转账时不使用分类级联）
+    defaultParams() {
+      return createCategoryCascaderProps({ flow: this.flow || null });
     },
 
     isTransfer() {
@@ -243,12 +238,31 @@ export default {
       return text;
     },
 
+    // 级联选择器返回的是路径数组（一级 → 二级）。之前直接读 category[1]，
+    // 分类被清空或只选中一级时取到 undefined，会作为无效参数绑进 SQL。
+    // 这里取路径最后一级，并确认它是一个有效的二级分类 id。
+    getSelectedCategoryId() {
+      const path = Array.isArray(this.form && this.form.category)
+        ? this.form.category
+        : [];
+      const value = path.length ? path[path.length - 1] : null;
+      const id = Number(value);
+      return Number.isInteger(id) && id > 0 ? id : null;
+    },
+
     submitForm() {
       if (!this.form) return;
 
       this.$refs.billForm.validate(async (valid) => {
         if (!valid) {
           this.$notify({ type: "error", message: "请检查表单内容" });
+          return;
+        }
+
+        // 支出/收入必须有有效的二级分类；转账不使用分类
+        const categoryId = this.isTransfer ? null : this.getSelectedCategoryId();
+        if (!this.isTransfer && categoryId === null) {
+          this.$notify({ type: "error", message: "请选择分类" });
           return;
         }
 
@@ -266,7 +280,7 @@ export default {
           } else {
             await updateBill(
               this.billId,
-              this.form.category[1],
+              categoryId,
               this.flow,
               this.form.detailed,
               this.form.account,

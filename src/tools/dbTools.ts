@@ -290,6 +290,8 @@ async function gettabledata_s(accountParam: any, categoryParam: any, selectedSta
   return await db.asyncAll(finalSql, params);
 }
 // 导出专用：按筛选条件取出全部数据（不分页）
+// 直接用 LIMIT -1（SQLite 中表示「不限制」）代替先 count 再取数的两次查询，
+// 这样导出条数就是真实返回的行数，不会因为 count 与取数使用不同 WHERE 条件而对不上。
 async function gettabledataForExport(
   accountParam: any,
   categoryParam: any,
@@ -298,19 +300,6 @@ async function gettabledataForExport(
   flowParam: any,
   withBalance = false
 ) {
-  const countResult = await gettotalpages(
-    accountParam,
-    categoryParam,
-    selectedStartTime,
-    selectedEndTime,
-    flowParam
-  );
-  const total = countResult ? countResult.count : 0;
-
-  if (!total) {
-    return [];
-  }
-
   if (withBalance) {
     return await gettabledataWithBalance(
       accountParam,
@@ -318,7 +307,7 @@ async function gettabledataForExport(
       selectedStartTime,
       selectedEndTime,
       flowParam,
-      total,
+      -1,
       0
     );
   }
@@ -329,7 +318,7 @@ async function gettabledataForExport(
     selectedStartTime,
     selectedEndTime,
     flowParam,
-    total,
+    -1,
     0
   );
 }
@@ -622,8 +611,9 @@ function addCustomSchedule(
 }
 
 
+// 读路径不触发迁移：老库没有 rule_type 时由调用方回退到 round 字段展示，
+// 迁移只在真正写入日程时执行一次（见 ensureScheduleRuleColumns）。
 async function getLastSchedule() {
-  await ensureScheduleRuleColumns();
   return db.asyncGet(
     `select *,strftime('%Y-%m-%d',created) as createdf
      from schemes_project_info
@@ -634,7 +624,6 @@ async function getLastSchedule() {
 }
 
 async function getTotalPage_schedule() {
-  await ensureScheduleRuleColumns();
   return db.asyncGet(
     `SELECT COUNT(id) as count
      from schemes_project_info
@@ -658,7 +647,6 @@ function handleInfo_schedule(id: any, finshedDate: any, handleComment: any) {
 }
 
 async function getTableData_schedule(pageSize: any, page: any) {
-  await ensureScheduleRuleColumns();
   return db.asyncAll(
     `select 
         sh.id as shid,
@@ -1347,7 +1335,23 @@ interface AddSchedulePayload {
   customOffsetDays?: number | null;
 }
 
-async function ensureScheduleRuleColumns() {
+// 迁移只在写入路径触发，并且整个进程生命周期只跑一次。
+// 之前的实现每次读日程列表都会 PRAGMA + 全表 UPDATE（还会触发
+// update_schemes_datetime_Trigger 改掉 updated），这里用缓存的 Promise 收敛为一次。
+let scheduleRuleColumnsReady: Promise<void> | null = null;
+
+function ensureScheduleRuleColumns() {
+  if (!scheduleRuleColumnsReady) {
+    scheduleRuleColumnsReady = migrateScheduleRuleColumns().catch((error) => {
+      // 失败后允许下次写入重试，避免一次偶发错误让迁移永久失效
+      scheduleRuleColumnsReady = null;
+      throw error;
+    });
+  }
+  return scheduleRuleColumnsReady;
+}
+
+async function migrateScheduleRuleColumns() {
   const columns: any[] = await db.asyncAll(`PRAGMA table_info('schemes_project_info')`, []);
   const names = new Set(columns.map((item) => item.name));
 

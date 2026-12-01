@@ -46,7 +46,8 @@
             </el-table-column>
             <el-table-column prop="content" label="目标" :show-overflow-tooltip="true">
             </el-table-column>
-            <el-table-column prop="amount" label="预计金额" width="80">
+            <el-table-column label="预计金额" width="80" align="right" class-name="money-cell">
+                <template #default="scope">{{ formatMoney(scope.row.amount) }}</template>
             </el-table-column>
             <el-table-column prop="finaldatef" label="预计日期" width="120">
             </el-table-column>
@@ -83,7 +84,7 @@
 
 <script>
 import { addProject,getLastProjectID,getTableData_g,updateProject,getTotalPage_g } from '../tools/dbTools'
-import { dateFmt } from "../tools/tools";
+import { dateFmt, formatMoney } from "../tools/tools";
 const pageSize = 13;
 
 export default {
@@ -136,6 +137,9 @@ export default {
         };
     },
     methods: {
+        // 金额统一显示两位小数（位数不足补 0）
+        formatMoney,
+
         onConfirm(goal) {
             this.$refs[goal].validate((valid) => {
                 if (valid) {
@@ -193,5 +197,10 @@ export default {
 <style scoped>
 .el-dialog {
     height: 300px;
+}
+
+/* 金额单元格：等宽数字，使小数点/小数部分在竖直方向对齐 */
+:deep(.money-cell) {
+    font-variant-numeric: tabular-nums;
 }
 </style>

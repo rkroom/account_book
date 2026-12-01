@@ -9,7 +9,7 @@
         <el-table :data="tableData" style="width: 100%">
             <el-table-column prop="分类" label="分类" />
             <el-table-column prop="收支" label="收支" />
-            <el-table-column prop="金额" label="金额" />
+            <el-table-column prop="金额" label="金额" align="right" />
             <el-table-column prop="时间" label="时间" />
             <el-table-column prop="账户" label="账户" />
             <el-table-column prop="目标账户" label="目标账户" />
@@ -21,7 +21,7 @@
 <script lang="ts" setup>
 import { ref, getCurrentInstance } from 'vue'
 import ExcelJS from 'exceljs'
-import { dateFmt } from '../tools/tools'
+import { dateFmt, formatMoney } from '../tools/tools'
 import { getSpecificIdandName_A, getAccountIDName, importBillsFromExcel, getFirstLevel, getCategoryInfo } from '../tools/dbTools'
 
 const { proxy } = getCurrentInstance() as any
@@ -86,7 +86,8 @@ const openFile = () => {
                 tableData.value.push({
                     [tableTitle[0]]: rowData[0],
                     [tableTitle[1]]: rowData[1],
-                    [tableTitle[2]]: rowData[2],
+                    // 预览里的金额统一两位小数；真正入库仍使用 rowData[2] 原值
+                    [tableTitle[2]]: formatMoney(rowData[2]),
                     [tableTitle[3]]: formattedTime,
                     [tableTitle[4]]: rowData[4],
                     [tableTitle[5]]: rowData[5],

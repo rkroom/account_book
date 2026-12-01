@@ -16,7 +16,7 @@
       </el-row>
       <el-form ref="detailform" :model="detailform" :inline="true" class="demo-form-inline" :rules="rules">
         <el-form-item label="分类" prop="category">
-          <el-cascader :show-all-levels="false" :options="options" :clearable="true" :props="defaultParams"
+          <el-cascader :show-all-levels="false" :options="options" :clearable="true" :props="consumeParams"
             v-model="detailform.category" @change="handleChange" placeholder="请选择">
           </el-cascader>
         </el-form-item>
@@ -46,7 +46,7 @@
     <el-tab-pane label="收入" name="income">
       <el-form ref="incomeDetailForm" :model="incomeDetailForm" :inline="true" class="demo-form-inline" :rules="rules">
         <el-form-item label="分类" prop="category">
-          <el-cascader :show-all-levels="false" :props="defaultParams" :options="incomeOptions" :clearable="true"
+          <el-cascader :show-all-levels="false" :props="incomeParams" :options="incomeOptions" :clearable="true"
             v-model="incomeDetailForm.category" @change="handleChange" :expandTrigger="'hover'" placeholder="请选择">
           </el-cascader>
         </el-form-item>
@@ -109,7 +109,8 @@
 
 
 <script>
-import { getCategory, getselectoptions_s, getAccountType_s, getselects, addBill, addTransfer, getLastBill, getMostFrequentType, getMostFrequentAccount } from '../tools/dbTools';
+import { getselectoptions_s, getAccountType_s, getselects, addBill, addTransfer, getLastBill, getMostFrequentType, getMostFrequentAccount } from '../tools/dbTools';
+import { createCategoryCascaderProps } from "../tools/cascader";
 
 export default {
   name: "PayForm",
@@ -120,28 +121,9 @@ export default {
     return {
       quickButtons: [],
       quickAccountButtons: [],
-      defaultParams: {
-        expandTrigger: "hover",
-        label: "name",
-        value: "id",
-        children: "children",
-        lazy: true,
-        lazyLoad(node, resolve) {
-          // 根节点没有真实的分类 id。当 options 为空数组时，Element Plus 会
-          // 主动调用 lazyLoad(undefined) 来初始化根层级，此时 node.data 是空对象，
-          // node.data.id 为 undefined。若直接拿去查库，得到的是空数组，
-          // 下拉就会长期显示「暂无数据」，表现为"收入分类偶尔无内容"。
-          if (!node || node.root || !node.data || node.data.id === undefined) {
-            resolve([]);
-            return;
-          }
-          // 兜底：查询失败时也要 resolve，否则 node.loading 会一直为 true，
-          // 该节点再也不会重新加载
-          getCategory(node.data.id)
-            .then((r) => resolve(r))
-            .catch(() => resolve([]));
-        },
-      },
+      consumeParams: createCategoryCascaderProps({ flow: "consume" }),
+      incomeParams: createCategoryCascaderProps({ flow: "income" }),
+
       detailform: {
         category: [],
         account: "",
@@ -177,16 +159,8 @@ export default {
         account: [{ required: true, message: "请选择账户", trigger: "blur" }],
         when: [{ required: true, message: "请选择时间", trigger: "blur" }],
       },
-      options: [
-        { id: 1, name: "食品酒水", children: [{ id: 1001, name: "早午晚餐" }] },
-      ],
-      // 初始值不能为空数组：Element Plus 的 cascader 在 options 为空且 lazy 时
-      // 会走「懒加载根节点」分支（lazyLoad(undefined)），拿 undefined 查库得到空列表，
-      // 于是下拉在没有数据前会显示「暂无数据」。这里与下面的 options 保持一致，
-      // 先放一条真实种子数据占位，等 getselect("income") 返回后再整体替换。
-      incomeOptions: [
-        { id: 12, name: "职业收入", children: [{ id: 1051, name: "工资收入" }] },
-      ],
+      options: [],
+      incomeOptions: [],
       selectoptions: [],
       activeName: "pay",
       accountType: {},
@@ -319,17 +293,18 @@ export default {
     getselect: async function (flow) {
       return getselects(flow)
     },
+
     getdata: function () {
-      // 获取账户类型
+      // 一级分类由 cascader 的 lazyLoad 在打开时加载；这里预取一份作为初始 options，
+      // 查询失败时保持空数组即可（空数组会走 lazyLoad 根层级，不会卡在「暂无数据」）
       this.getselect("consume")
         .then((value) => {
-          // 查询失败时不要用空值覆盖占位数据，否则会退回到「暂无数据」
-          if (value && value.length) this.options = value;
+          this.options = value || [];
         })
         .catch((e) => console.error(e));
       this.getselect("income")
         .then((value) => {
-          if (value && value.length) this.incomeOptions = value;
+          this.incomeOptions = value || [];
         })
         .catch((e) => console.error(e));
       this.getselectoptions().then(r => { this.selectoptions = r })

@@ -20,7 +20,9 @@
       </el-table-column>
 
       <el-table-column prop="type" label="类型"></el-table-column>
-      <el-table-column prop="balance" label="金额"></el-table-column>
+      <el-table-column label="金额" align="right" class-name="money-cell">
+        <template #default="scope">{{ formatMoney(scope.row.balance) }}</template>
+      </el-table-column>
     </el-table>
 
     <el-pagination :hide-on-single-page="true" background layout="prev, pager, next" :total="totalPage"
@@ -60,6 +62,7 @@ import {
   getAccountCount,
   getAccountInfo_a,
 } from "../tools/dbTools";
+import { formatMoney } from "../tools/tools";
 
 const pageSize = 15;
 
@@ -110,6 +113,9 @@ export default {
   },
 
   methods: {
+    // 金额统一显示两位小数（位数不足补 0）
+    formatMoney,
+
     getRowKeys(row) {
       return row.id;
     },
@@ -216,3 +222,10 @@ export default {
   },
 };
 </script>
+
+<style scoped>
+/* 金额单元格：等宽数字，使小数点/小数部分在竖直方向对齐 */
+:deep(.money-cell) {
+  font-variant-numeric: tabular-nums;
+}
+</style>
